@@ -167,14 +167,16 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
 | Signal | Anzahl | Bemerkung |
 |---|---|---|
 | NTC 10 kΩ, B = 3950 | 2 (bis 3) | Teiler 10k/10k an 3,3 V, ratiometrisch zu ADC_VREF |
-| Tacho Lüfter am Radiator | 1 | Nur während der Ein-Phase der PWM gültig, Auswertung per PIO |
 | Tacho PC-Lüfter | 1 | Über Anschluss 1 des Hubs, optional Multiplexer (CD4051) für alle 10 |
-| Tacho Pumpen | 0 bis 2 | Abhängig davon, ob die Pumpen einen Tacho-Ausgang haben |
 | Durchflusssensor | 0 bis 1 | Optional, Hall-Impulsausgang |
 | Drehgeber A, B | 2 | Auswertung per PIO (`quadrature_encoder` aus `pico-examples`) |
 | Drehgeber-Taster | 1 | Entprellung in Software |
 | Raumsensor (DHT22) | 1 | Temperatur und Luftfeuchte für die Umschaltung Winter/Sommer, siehe unten |
 
+- Kein Tacho an Pumpen und Radiator. Die Pumpen haben keinen Tacho-Ausgang.
+  Beim Low-side-Abwärtswandler liegt der Minuspol der Radiatorlüfter auf
+  etwa 12 V · (1 − D), ihr Tachosignal ist ohne Pegelwandlung nicht
+  auswertbar und wird nicht gebraucht.
 - GPIOs des RP2350 vertragen keine 5 V. Tacho-Pull-ups auf 3,3 V, dazu etwa
   1 kΩ in Reihe und eine Klemmdiode.
 - Drehgeber: 10 kΩ Pull-up auf 3,3 V, 10 kΩ in Reihe, 10 nF gegen GND. Mit
@@ -208,18 +210,66 @@ Der Pico 2 hat 26 nutzbare GPIOs (GP0 bis 22, GP26 bis 28).
 | PWM-Ausgänge (2 Pumpen, Radiator, PC-Lüfter) | 4 | 4 |
 | High-side-Schalter für den Hub | 1 | 1 |
 | NTCs (ADC, GP26 bis 28) | 2 | 3 |
-| Tacho und Durchfluss | 2 | 5 |
+| Tacho Hub und Durchfluss | 1 | 2 |
 | Drehgeber und Taster | 3 | 3 |
 | Display | 6 | 6 |
 | Raumsensor (DHT22) | 1 | 1 |
 | I²C (ADS1115 oder SHT4x) | 0 | 2 |
 | Hauptschalter, Status-LED | 0 | 2 |
-| **Summe** | **19** | **27** |
+| **Summe** | **18** | **24** |
 
-- Im üblichen Ausbau sind es etwa 21 GPIOs.
-- Alle optionalen Funktionen zusammen überschreiten das Budget um einen GPIO.
-- Der Multiplexer für alle 10 Tachos (3 Auswahlleitungen zusätzlich) ist nur
-  möglich, wenn auf andere optionale Funktionen verzichtet wird.
+- Alle optionalen Funktionen zusammen belegen 24 der 26 GPIOs.
+- Der Multiplexer für alle 10 Tachos braucht 3 Auswahlleitungen zusätzlich.
+  Mit ihm sind alle 26 GPIOs belegt, wenn der Hauptschalter entfällt oder die
+  Status-LED auf der Platine des Pico (GP25) genutzt wird.
+
+## Schaltplanentwurf
+
+Erzeugt mit [entwurf.py](schaltbilder/entwurf.py), die Blätter sind über
+Netznamen verbunden. Grundlage für den Schaltplan in KiCad.
+
+1. [Versorgung und Pico 2](schaltbilder/entwurf-1-versorgung-pico.png)
+2. [Leistungsstufen PWM 1 bis 3](schaltbilder/entwurf-2-leistungsstufen.png)
+3. [PC-Lüfter über Hub](schaltbilder/entwurf-3-hub.png)
+4. [Sensoren, Bedienung, Display](schaltbilder/entwurf-4-sensoren-bedienung-display.png)
+
+## Pinbelegung (Entwurf)
+
+| GPIO | Pin | Funktion | Peripherie |
+|---|---|---|---|
+| GP0 | 1 | PWM 1, Pumpe 1 | PWM-Slice 0 A, 100 kHz |
+| GP1 | 2 | PWM 2, Pumpe 2 | PWM-Slice 0 B, 100 kHz |
+| GP2 | 4 | PWM 3, Radiator | PWM-Slice 1 A, 100 kHz |
+| GP3 | 5 | frei (Reserve Multiplexer S0) | |
+| GP4 | 6 | PWM 4, PC-Lüfter | PWM-Slice 2 A, 25 kHz |
+| GP5 | 7 | Hintergrundbeleuchtung | PWM-Slice 2 B, 25 kHz |
+| GP6 | 9 | Hub ein | SIO |
+| GP7 | 10 | Tacho Hub | PIO |
+| GP8 | 11 | Durchfluss (optional) | PIO |
+| GP9 | 12 | Hauptschalter (optional) | SIO |
+| GP10 | 14 | Drehgeber A | PIO |
+| GP11 | 15 | Drehgeber B | PIO, muss auf A + 1 liegen |
+| GP12 | 16 | Drehgeber-Taster | SIO |
+| GP13 | 17 | DHT22 | PIO |
+| GP14 | 19 | I²C1 SDA (optional) | I²C1 |
+| GP15 | 20 | I²C1 SCL (optional) | I²C1 |
+| GP16 | 21 | frei (Reserve Multiplexer S1) | |
+| GP17 | 22 | Display CS | SPI0 CSn |
+| GP18 | 24 | Display SCK | SPI0 SCK |
+| GP19 | 25 | Display MOSI | SPI0 TX |
+| GP20 | 26 | Display DC | SIO |
+| GP21 | 27 | Display RST | SIO |
+| GP22 | 29 | frei (Reserve Multiplexer S2) | |
+| GP26 | 31 | NTC 1 | ADC0 |
+| GP27 | 32 | NTC 2 | ADC1 |
+| GP28 | 34 | NTC 3 (optional) | ADC2 |
+
+- Die beiden Kanäle eines PWM-Slice teilen sich die Frequenz. Slice 0 und 1
+  laufen mit 100 kHz, Slice 2 mit 25 kHz. GP3 (Slice 1 B) wird deshalb nicht
+  als PWM genutzt.
+- Der Display-Anschluss liegt mit GP17 bis 21 zusammenhängend auf einer
+  Seite des Moduls.
+- Status-LED: die LED auf dem Pico-Modul (GP25).
 
 ## Versorgung und Masse
 
@@ -271,7 +321,6 @@ Der Pico 2 hat 26 nutzbare GPIOs (GP0 bis 22, GP26 bis 28).
 | Aufgabe | Grund |
 |---|---|
 | Drehgeber | Keine verlorenen Schritte unabhängig von der CPU-Last |
-| Tacho Radiator | Messung synchronisiert zur PWM, Störimpulse in der Aus-Phase ausgeblendet |
 | Tacho allgemein | Periodenmessung statt Zählung, genaue Werte auch bei niedriger Drehzahl |
 | Durchfluss | Wie Tacho |
 | Raumsensor (DHT22) | Zeitkritisches Eindrahtprotokoll ohne Busy-Waiting in der CPU |
@@ -329,7 +378,7 @@ PWM-Ausgänge und Display-SPI laufen über die Hardware-Peripherie.
 - [ ] Sollen die Pumpen während eines Watchdog-Neustarts aus bleiben?
 - [ ] Anzahl der NTCs festlegen
 - [ ] Durchflusssensor ja oder nein
-- [ ] Tacho-Ausgang an den Pumpen vorhanden?
+- [x] Kein Tacho an Pumpen (nicht vorhanden) und Radiator (nicht benötigt)
 - [ ] Multiplexer für alle 10 PC-Lüfter oder nur Tacho über den Hub
 - [ ] Maximalen SPI-Takt und Strom der Hintergrundbeleuchtung im Datenblatt des
       Displaymoduls prüfen
@@ -337,7 +386,7 @@ PWM-Ausgänge und Display-SPI laufen über die Hardware-Peripherie.
 - [ ] Bleibt der Hauptschalter?
 - [ ] Raumsensor: DHT22 oder SHT4x, abhängig von Kabellänge und Einbauort
 - [ ] Schwellen und Hysterese für die Umschaltung Winter/Sommer festlegen
-- [ ] Pinbelegung für den Pico 2 aufstellen
+- [ ] Pinbelegung für den Pico 2 prüfen (Entwurf steht)
 
 ## Bekannte Abweichungen in rev1
 
