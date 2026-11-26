@@ -1,4 +1,4 @@
-# Arduino-Based Pump and Fan Controller for 24V PSU (OOP, 25 kHz PWM, Separate Hysteresis & Curves for Normal/Benchmark Mode)
+# Arduino-Based Pump and Fan Controller for 12V PSU (OOP, 25 kHz PWM, Separate Hysteresis & Curves for Normal/Benchmark Mode)
 
 This project uses an Arduino Nano to control two pumps and a fan cluster based on temperature measurements. It features separate **hysteresis** thresholds, **temperature-to-PWM curves** (for normal and benchmark modes), and a **kickstart** mechanism for pumps. The PWM outputs run at **25 kHz** to avoid audible noise, and the code is organized in an **object-oriented** manner for easy extensibility.
 Feel free to test it out in the [Wowki](https://wokwi.com/projects/427233338419995649) simulator (**Note:** Due to limitiations in the simulator, PWM output doesn't seem to work with this code (possibly too large). Code has been confirmed working on an actual Arduino Nano though.) 
@@ -45,7 +45,7 @@ Feel free to test it out in the [Wowki](https://wokwi.com/projects/4272333384199
 ## Hardware Setup
 
 1. **Arduino Nano** (5V, ATmega328p).
-2. **24V PSU** !!!! During testing, we found 12V to be a little lacking for our pumps and decided to step it up
+2. **12V PSU**. A 24V variant with the PWM duty capped at 50 % was tested (commit 86f7951) and later reverted to 12V.
 3. **10 kΩ NTC sensors** (Beta ~3950) in voltage divider circuits, analog inputs (`A0`, `A1`).  
 4. **PWM outputs** (25 kHz):  
    - **Pump1** → Pin 9 (OC1A)  
