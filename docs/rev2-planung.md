@@ -285,14 +285,35 @@ Netznamen verbunden. Grundlage für den Schaltplan in KiCad.
   Limit.
 - Einspeisung über einen 4-Pin-Peripheriestecker (Molex) vom Netzteil. Er
   führt 12 V und 5 V und ist pro Kontakt deutlich höher belastbar als SATA.
-- Massefläche auf der Unterseite durchgehend. Leistungsteil (FETs, Dioden,
-  Lastanschlüsse) am Eingangsstecker, Pico und NTC-Teiler am anderen Ende der
-  Platine.
-- Lastströme fließen auf kürzestem Weg zu den Massekontakten des
-  Eingangssteckers und nicht unter Pico und NTC-Teilern hindurch. Zur Größe:
-  30 mV Masseversatz entsprechen beim NTC-Teiler um 25 °C etwa 0,8 K.
-- Falls die Massefläche geteilt wird: Verbindung an einer Stelle, und alle
-  Signale zwischen den Bereichen laufen über diese Verbindung.
+### Layout und Masseführung
+
+Zweilagige Platine: Unterseite durchgehende Massefläche, Oberseite Signale,
+Leistungsbahnen und die AGND-Leitung.
+
+- **Aufteilung:** Leistungsteil (Molex, C1, FETs, Spulen, SS34,
+  Lastanschlüsse) am Eingangsstecker, Pico und NTC-Teiler am anderen Ende
+  der Platine.
+- **Lastströme:** Die Rückströme der Stufen (zusammen bis etwa 3,9 A)
+  fließen auf kürzestem Weg zu den Massekontakten des Molex und nicht unter
+  Pico und NTC-Teilern hindurch. Im Leistungsbereich dafür eine breite
+  Massefläche, die nahe am Molex an einer Stelle in die übrige Fläche
+  übergeht. Zur Größe: 30 mV Masseversatz entsprechen beim NTC-Teiler um
+  25 °C etwa 0,8 K.
+- **Schaltschleifen:** FET-Source, 100 nF der Stufe und C1 liegen dicht
+  beieinander. Über diese Schleife laufen die Stromflanken bei 100 kHz.
+  Ebenso SS34, Spule und 220 µF eng an der Stufe.
+- **Treiber:** Pin 3 (GND) von U1 und U2 so nah wie möglich an die Sources
+  der IRLZ44N, 100 nF direkt an Pin 6 und Pin 3. Der Gate-Ladestrom fließt
+  über diese Masse zurück.
+- **AGND (Pin 33):** Die Masse der NTC-Teiler (NTC-Fußpunkte, 100-nF-Filter,
+  Rückleiter von J6 bis J8) läuft als eigene Leiterbahn direkt zu Pin 33,
+  ohne Via und ohne Verbindung zur Massefläche. AGND ist auf dem Modul mit
+  GND verbunden; eine zweite Verbindung auf der Platine ergäbe eine
+  Masseschleife, über die wieder Laststrom fließt. Die Ströme sind klein
+  (etwa 0,17 mA je Teiler), eine dünne Bahn genügt.
+- **Übrige Signale:** DHT22, Drehgeber, Display und Hub-Tacho bleiben an
+  GND. Leitungen vom Pico zum Leistungsteil (PWM1 bis 3) kreuzen die
+  Bereichsgrenze an der Übergangsstelle der Masseflächen.
 - Abblockkondensatoren direkt an den Versorgungspins.
 
 ## Display

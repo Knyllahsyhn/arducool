@@ -118,10 +118,11 @@ with schemdraw.Drawing(file=f"{OUT}/entwurf-1-versorgung-pico.png", show=False, 
     elm.Line().at(u.GND).right(0.8)
     elm.Ground()
     elm.Line().at(u.AGND).right(0.8)
-    elm.Ground()
+    elm.Ground().label("AGND", loc="right", fontsize=9)
     elm.Label().at((14, -0.6)).label(
         "Nur verwendete Pins gezeichnet. Übrige GND-Pins (3, 8, 13, 18, 23, 28) an die Massefläche.\n"
-        "ADC_VREF ist auf dem Modul über 200 Ω aus 3V3 gespeist, die NTC-Teiler hängen daran (ratiometrisch).",
+        "ADC_VREF ist auf dem Modul über 200 Ω aus 3V3 gespeist, die NTC-Teiler hängen daran (ratiometrisch).\n"
+        "AGND (Pin 33) ist auf dem Modul mit GND verbunden. Auf der Platine nur die NTC-Masse daran, eigene Leitung.",
         halign="left", fontsize=9)
 
 
@@ -346,12 +347,12 @@ with schemdraw.Drawing(file=f"{OUT}/entwurf-4-sensoren-bedienung-display.png", s
         elm.Dot()
         m = d.here
         elm.Thermistor().down().length(2.2).label(f"NTC{nr}\nJ{5 + nr}", loc="bottom")
-        elm.Ground()
+        elm.Ground().label("AGND", loc="right", fontsize=8)
         elm.Line().at(m).left(1.2)
         elm.Dot()
         mm = d.here
         elm.Capacitor().down().length(1.6).label("100 nF", loc="top")
-        elm.Ground()
+        elm.Ground().label("AGND", loc="right", fontsize=8)
         elm.Line().at(mm).up(1.2)
         netlabel(d.here, f"NTC{nr}" + (" (opt.)" if nr == 3 else ""), side="left")
 
