@@ -64,6 +64,7 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
 | Durchflusssensor | 0 bis 1 | Optional, Hall-Impulsausgang |
 | Drehgeber A, B | 2 | Auswertung per PIO (`quadrature_encoder` aus `pico-examples`) |
 | Drehgeber-Taster | 1 | Entprellung in Software |
+| Raumsensor (DHT22) | 1 | Temperatur und Luftfeuchte für die Umschaltung Winter/Sommer, siehe unten |
 
 - GPIOs des RP2350 vertragen keine 5 V. Tacho-Pull-ups auf 3,3 V, dazu etwa
   1 kΩ in Reihe und eine Klemmdiode.
@@ -72,6 +73,44 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
   Bedeutung.
 - Auf dem Pico sind nur GPIO26 bis 28 als ADC nutzbar. Bei mehr als 3 Fühlern
   einen ADS1115 an den I²C-Bus.
+
+## Raumsensor
+
+- Vorgesehen ist ein DHT22: Eindrahtprotokoll, ab 3,3 V, Pull-up 4,7 bis
+  10 kΩ an der Datenleitung. Auswertung per PIO, weil das Protokoll
+  zeitkritisch ist.
+- Messintervall mindestens 2 s. Genauigkeit ±0,5 °C und ±2 bis 5 % Luftfeuchte,
+  die Feuchtemessung driftet über die Jahre.
+- Alternative: SHT40 oder SHT45 am I²C-Bus, genauer und mit weniger Drift,
+  belegt aber 2 GPIOs und ist nur für kurze Leitungen geeignet. Der DHT22
+  verträgt ein längeres Kabel.
+- Position: mit Abstand zum PC im Raum, außerhalb des Abluftstroms. Am Gehäuse
+  misst der Fühler im Winterbetrieb die Abwärme, und die Regelung schaltet die
+  PC-Lüfter ab, bevor der Raum warm ist.
+- Umschaltung Winter/Sommer mit einer Hysterese von einigen Kelvin und
+  Mittelung über mehrere Minuten. Manuelle Übersteuerung über den Drehgeber.
+
+## GPIO-Budget
+
+Der Pico 2 hat 26 nutzbare GPIOs (GP0 bis 22, GP26 bis 28).
+
+| Gruppe | Mindestens | Höchstens |
+|---|---|---|
+| PWM-Ausgänge (2 Pumpen, Radiator, PC-Lüfter) | 4 | 4 |
+| High-side-Schalter für den Hub | 1 | 1 |
+| NTCs (ADC, GP26 bis 28) | 2 | 3 |
+| Tacho und Durchfluss | 2 | 5 |
+| Drehgeber und Taster | 3 | 3 |
+| Display | 6 | 6 |
+| Raumsensor (DHT22) | 1 | 1 |
+| I²C (ADS1115 oder SHT4x) | 0 | 2 |
+| Hauptschalter, Status-LED | 0 | 2 |
+| **Summe** | **19** | **27** |
+
+- Im üblichen Ausbau sind es etwa 21 GPIOs.
+- Alle optionalen Funktionen zusammen überschreiten das Budget um einen GPIO.
+- Der Multiplexer für alle 10 Tachos (3 Auswahlleitungen zusätzlich) ist nur
+  möglich, wenn auf andere optionale Funktionen verzichtet wird.
 
 ## Versorgung und Masse
 
@@ -121,6 +160,7 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
 | Tacho Radiator | Messung synchronisiert zur PWM, Störimpulse in der Aus-Phase ausgeblendet |
 | Tacho allgemein | Periodenmessung statt Zählung, genaue Werte auch bei niedriger Drehzahl |
 | Durchfluss | Wie Tacho |
+| Raumsensor (DHT22) | Zeitkritisches Eindrahtprotokoll ohne Busy-Waiting in der CPU |
 
 PWM-Ausgänge und Display-SPI laufen über die Hardware-Peripherie.
 
@@ -148,6 +188,8 @@ PWM-Ausgänge und Display-SPI laufen über die Hardware-Peripherie.
       Displaymoduls prüfen
 - [ ] Rastung des Drehgebers (voller oder halber Quadraturzyklus pro Raste)
 - [ ] Bleibt der Hauptschalter?
+- [ ] Raumsensor: DHT22 oder SHT4x, abhängig von Kabellänge und Einbauort
+- [ ] Schwellen und Hysterese für die Umschaltung Winter/Sommer festlegen
 - [ ] Pinbelegung für den Pico 2 aufstellen
 
 ## Bekannte Abweichungen in rev1
