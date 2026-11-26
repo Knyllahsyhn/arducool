@@ -19,7 +19,7 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
 | Controller | Raspberry Pi Pico 2 (RP2350) ohne WLAN, als Modul aufgelötet |
 | Firmware | Pico SDK direkt, kein Arduino-Core |
 | Grafik | LVGL mit eigenem SPI-/DMA-Transfer |
-| Versorgung | Komplett aus dem PC-Netzteil, 12 V und 5 V über SATA |
+| Versorgung | Komplett aus dem PC-Netzteil, 12 V und 5 V über einen 4-Pin-Peripheriestecker (Molex) |
 | Display | TFT mit NV3007, 142×428 Pixel, 4-Draht-SPI, kein Touch |
 | Bedienung | Drehgeber (EC11-Typ) mit Taster |
 | WLAN | Nicht vorgesehen, Verlauf nur auf dem Display |
@@ -28,30 +28,139 @@ rev1 ist der Stand auf `main` (Arduino Nano, Commit `460c341`).
 
 | Kanal | Last | Ansteuerung |
 |---|---|---|
-| PWM 1 | Pumpe 1 (12 V, DC) | Low-side-FET, Freilaufdiode |
-| PWM 2 | Pumpe 2 (12 V, DC) | Low-side-FET, Freilaufdiode |
-| PWM 3 | Lüfter am Radiator (3-Pin, nicht PWM-fähig) | Low-side-FET, Freilaufdiode |
-| PWM 4 | 10 PC-Lüfter (4-Pin) über PWM-Hub | Open-Drain-Treiber |
-| Schalter | 12 V zum PWM-Hub | High-side, P-FET mit N-FET als Pegelwandler |
+| PWM 1 | Pumpe 1 (12 V, bürstenlos, ohne PWM-Eingang) | Abwärtswandler mit Low-side-FET |
+| PWM 2 | Pumpe 2 (12 V, bürstenlos, ohne PWM-Eingang) | Abwärtswandler mit Low-side-FET |
+| PWM 3 | 12 Lüfter am Radiator (Arctic P12, 3-Pin) | Abwärtswandler mit Low-side-FET |
+| PWM 4 | 10 PC-Lüfter (Lian Li, 4-Pin) über PWM-Hub | Open-Drain-Treiber |
+| Schalter | 12 V zum PWM-Hub | High-side, P-FET mit BSS138 als Pegelwandler |
 
-- PWM-Frequenz 25 kHz. Der RP2350 läuft standardmäßig mit 150 MHz, daraus
-  ergibt sich `wrap = 5999` (6000 Stufen).
-- Die IRLZ44N aus rev1 sind bei 3,3 V Gate-Spannung nicht spezifiziert und
-  haben rund 48 nC Gate-Ladung. Entweder Gate-Treiber (z. B. UCC27517,
-  MCP1416) vor den vorhandenen FETs oder kleinere FETs mit R<sub>DS(on)</sub>
-  bei 2,5 V spezifiziert. Bei 12 V genügt eine Sperrspannung von 30 V.
-- 10 kΩ Pull-down an jedem Gate, damit die FETs beim Booten und Flashen sperren.
-- Freilaufdioden SS34 aus rev1 werden übernommen.
+- PWM-Frequenzen bei 150 MHz Systemtakt:
+  - PWM 1 bis 3 (Abwärtswandler): 100 kHz, `wrap = 1499` (1500 Stufen).
+  - PWM 4 (PC-Lüfter): 25 kHz nach Intel-Spezifikation für 4-Pin-Lüfter,
+    `wrap = 5999` (6000 Stufen).
+  - Die beiden Kanäle A und B eines PWM-Slice teilen sich den Zähler und
+    damit die Frequenz. Bei der Pinbelegung kommen PWM 1 bis 3 auf Slices
+    mit 100 kHz, PWM 4 auf einen eigenen Slice. Die Hintergrundbeleuchtung
+    kann den Slice von PWM 4 mitbenutzen.
+- Leistungsstufen PWM 1 bis 3: IRLZ44N aus rev1, davor Gate-Treiber
+  UCC27524 (zwei Kanäle, SOIC-8). Zwei Treiber-ICs für drei Kanäle, ein Kanal
+  bleibt frei.
+  - Die IRLZ44N sind bei 3,3 V Gate-Spannung nicht spezifiziert und haben
+    rund 48 nC Gate-Ladung. Direkt am GPIO wären die Flanken bei 25 kHz zu
+    langsam.
+  - Der UCC27524 wird aus 12 V versorgt und legt damit 12 V an die Gates
+    (V<sub>GS</sub> max. ±16 V). Seine Eingänge erkennen 3,3-V-Pegel
+    unabhängig von der Versorgung.
+  - Abblockung pro Treiber-IC: 100 nF (X7R, 0603 oder 0805) direkt zwischen
+    Pin 6 (VDD) und Pin 3 (GND), daneben 1 µF/25 V. Der 100 nF sitzt näher
+    am IC, Leiterbahnen von höchstens wenigen Millimetern, Masseseite per
+    Via direkt auf die Massefläche.
+  - Die Treiber sitzen zwischen Pico und FETs, nahe an den FETs. Kurze
+    Gate-Leitungen, der Gate-Strom fließt über die Source zurück zur
+    Treibermasse.
+  - ENA und ENB (Pin 1 und 8) haben interne Pull-ups und bleiben offen oder
+    gehen an VDD.
+  - Kleiner Gate-Widerstand (etwa 10 Ω) zwischen Treiberausgang und Gate.
+- 10 kΩ Pull-down an jedem Treibereingang, damit die FETs beim Booten und
+  Flashen sperren. Die Eingänge des UCC27524 haben zusätzlich interne
+  Pull-downs.
+- Die Pumpen sind bürstenlos mit eingebauter Kommutierungselektronik und
+  haben keinen PWM-Eingang. An zerhackter Versorgung geht ihre Elektronik in
+  jeder Aus-Phase in die Unterspannung. In rev1 ist deshalb nachträglich ein
+  Kondensator parallel zu den Pumpen eingebaut. Ohne Spule davor lädt der FET
+  ihn in jeder Ein-Phase mit Stromspitzen nach, die nur R<sub>DS(on)</sub>
+  und ESR begrenzen.
+- rev2 baut PWM 1 bis 3 deshalb als Abwärtswandler mit Low-side-Schalter
+  auf. Die Last sieht Gleichspannung U = Tastverhältnis × 12 V.
+  - Reihenfolge: +12 V, Last mit 220 µF/25 V (low ESR) parallel, Spule,
+    Drain des IRLZ44N.
+  - Ströme: Pumpe 0,92 A (Herstellerangabe), Radiator 12 × 0,16 A = 1,92 A.
+  - Spule 100 µH, geschirmte SMD-Leistungsspule mit Ferritkern,
+    Sättigungsstrom mindestens 3 A, Nennstrom (Erwärmung) mindestens 2,5 A.
+    Bemessen für den Radiatorkanal, dieselbe Spule auch für die Pumpen.
+  - Rippelstrom bei 100 kHz höchstens
+    12 V · 0,25 / (100 µH · 100 kHz) = 0,3 A (bei 50 %). Spitzenstrom am
+    Radiator damit etwa 2,1 A, die Reserve bis 3 A deckt den Anlauf ab.
+  - Anlauf der 12 Radiatorlüfter: Das Tastverhältnis wird in der Firmware
+    über einige hundert Millisekunden hochgefahren, statt sofort auf den
+    Zielwert zu springen. Das begrenzt den Einschaltstrom ohne zusätzliche
+    Bauteile.
+  - Restwelligkeit am Ausgangselko
+    0,3 A / (8 · 100 kHz · 220 µF) ≈ 2 mV.
+  - SS34 liegt über Last und Spule zusammen (Kathode an +12 V) und führt den
+    Spulenstrom in der Aus-Phase.
+  - Verluste bei 100 kHz, je Kanal mit Pumpe:
+    - Schaltverluste IRLZ44N mit Flanken um 25 ns:
+      0,5 · 12 V · 0,92 A · 50 ns · 100 kHz ≈ 30 mW.
+    - Gate-Ladung im Treiber: 48 nC · 12 V · 100 kHz ≈ 60 mW pro Kanal,
+      rund 0,12 W pro UCC27524 im SOIC-8.
+    - SS34: Sie leitet in der Aus-Phase, also mit dem Anteil (1 − D). Der
+      Laststrom sinkt mit der Spannung, das Maximum liegt bei D ≈ 0,5. Am
+      Radiator etwa 0,96 A · 0,5 V · 0,5 ≈ 0,25 W, bei den Pumpen weniger.
+      Schottky-Dioden haben keine Sperrverzögerung, die Frequenz spielt
+      dafür keine Rolle.
+    - Radiatorkanal: Schaltverluste etwa 60 mW, Leitverluste des IRLZ44N
+      (1,92 A)² · 25 mΩ ≈ 0,1 W.
+    - Snubber, falls bestückt: 2,2 nF · (12 V)² · 100 kHz ≈ 32 mW.
+  - Gegenüber 25 kHz wird die Spule etwa halb so groß. Bei 25 kHz wären
+    220 µH nötig.
+  - Bürstenlose Pumpen haben eine Mindestspannung zum Anlaufen, oft 6 bis
+    7 V. Der Kickstart aus rev1 bleibt.
+- Schaltbild einer Stufe: [leistungsstufe.png](schaltbilder/leistungsstufe.png),
+  erzeugt mit [zeichnen.py](schaltbilder/zeichnen.py).
+- Pufferung der 12 V an den Leistungsstufen: ein Elko 470 µF (low ESR, 25 V)
+  für alle drei Stufen und je 100 nF Keramik direkt zwischen Lastanschluss
+  (+12 V) und Source des jeweiligen FET. Die Elkos liefern die Stromspitzen
+  der PWM, sonst laufen sie über die Zuleitung vom Netzteil.
+- Snubber über Drain-Source (10 Ω in Reihe mit 2,2 nF) als Bestückungsoption.
+  Wird nur bestückt, wenn das Oszilloskop beim Abschalten Überschwinger zeigt.
+  Verlust bei 25 kHz und 12 V etwa 8 mW.
+- Ein Kondensator parallel zur Last nur mit Spule davor, wie oben
+  beschrieben. Ohne Spule würde der FET ihn bei jedem Einschalten
+  kurzschließen.
+- Zwischen GPIO und Treibereingang kein RC-Filter, weil er die Flanken
+  verschleift. Optional 33 Ω in Reihe gegen Überschwinger auf der Leitung.
 - PC-Lüfter: Ihre PWM-Eingänge ziehen intern auf bis zu 5,25 V hoch. Zehn
   davon parallel würden über die Schutzdiode des GPIO in die 3,3-V-Schiene
-  speisen. Deshalb Open-Drain-Treiber, 74LVC1G07 (nicht invertierend) oder
-  2N7002 (invertierend).
+  speisen. Deshalb Open-Drain-Stufe mit BSS138, 10 kΩ
+  Pull-down am Gate.
+  - Die Stufe invertiert. Die Firmware setzt dafür die Ausgangspolarität des
+    PWM-Kanals um (`pwm_set_output_polarity`).
+  - Ohne Firmware sperrt der FET, die Lüfter ziehen die Leitung hoch und
+    laufen mit 100 %.
+  - Der 74LVC1G07 wäre nicht invertierend, ist aber schlecht erhältlich.
 - Viele 4-Pin-Lüfter laufen bei 0 % PWM mit Mindestdrehzahl weiter. Für den
   Sommerbetrieb wird deshalb die 12-V-Leitung zum Hub geschaltet. Die Masse
   der 4-Pin-Lüfter wird nicht unterbrochen, weil sonst PWM- und Tacho-Leitung
   als Rückweg dienen.
-- RC-Glied am Gate des P-FET, damit der Einschaltstrom in Hub und Lüfter
-  begrenzt bleibt.
+- P-FET für den Hub: IRF9540N (TO-220, −100 V, R<sub>DS(on)</sub> 117 mΩ
+  bei −10 V). Elektrisch überdimensioniert, gewählt wegen Preis und gleicher
+  Bauform wie die IRLZ44N. Für die 10 Lian-Li-Lüfter am Hub liegen keine
+  genauen Daten vor, angenommen werden 0,2 A je Lüfter, zusammen 2 A. Am
+  FET fallen damit etwa 0,5 W an.
+  - 100 kΩ von Gate nach Source (12 V). Der BSS138 zieht das Gate über
+    10 kΩ in Reihe nach GND. V<sub>GS</sub> liegt damit bei
+    −12 V · 100/110 ≈ −10,9 V, zulässig sind ±20 V.
+  - Das Verhältnis der beiden Widerstände muss so bleiben. Ein kleiner
+    Pull-up mit großem Reihenwiderstand bildet einen Spannungsteiler, und
+    der FET schaltet nicht durch.
+- Sanftanlauf über 100 nF von Gate nach Drain. Während des Miller-Plateaus
+  fließen etwa 0,8 mA durch die 10 kΩ, die Ausgangsspannung steigt mit rund
+  8 V/ms und erreicht 12 V nach etwa 1,5 ms. Das begrenzt den Einschaltstrom
+  in Hub und Lüfter. Das Abschalten über 100 kΩ dauert entsprechend länger
+  (einige Millisekunden) und ist für einen selten betätigten Schalter
+  unkritisch.
+- Schaltbild: [hub-schalter.png](schaltbilder/hub-schalter.png).
+- Alle vier TO-220 sitzen in einer Reihe auf einem gemeinsamen Kühlkörper.
+  - Die Kühlfahne ist bei TO-220 der Drain. Die vier Drains liegen auf vier
+    verschiedenen Potenzialen (drei Lastausgänge, 12 V zum Hub). Jeder FET
+    braucht deshalb eine Isolierscheibe und eine Isolierbuchse für die
+    Schraube. Ohne Isolierung schließt der Kühlkörper die Ausgänge kurz.
+  - Nach der Montage mit dem Ohmmeter zwischen Kühlkörper und jeder
+    Kühlfahne prüfen.
+  - Rechnerisch reicht die Verlustleistung (IRLZ44N bei 2 A und 12 V am Gate
+    rund 0,1 W plus Schaltverluste) auch ohne Kühlkörper. Er gibt Reserve
+    für höhere Ströme und warme Umgebung im Gehäuse.
 
 ## Eingänge
 
@@ -118,9 +227,14 @@ Der Pico 2 hat 26 nutzbare GPIOs (GP0 bis 22, GP26 bis 28).
   läuft damit nur, wenn der PC läuft.
 - 5 V über eine Schottky-Diode an VSYS, damit beim Flashen über USB die beiden
   5-V-Quellen nicht gegeneinander speisen.
-- Ein SATA-Stecker ist mit 1,5 A pro Kontakt auf 4,5 A bei 12 V begrenzt. Für
-  Pumpen, Radiator und Hub zusammen reicht das voraussichtlich nicht. Optionen:
-  zwei Eingänge oder PCIe 6-Pin bzw. Molex als Haupteinspeisung.
+- Ein SATA-Stecker ist mit 1,5 A pro Kontakt auf 4,5 A bei 12 V begrenzt.
+  Ströme bei 12 V: Pumpen 2 × 0,92 A, Radiator 12 × 0,16 A = 1,92 A, Hub
+  etwa 2 A. PC-Lüfter (Winter) und Radiator (Sommer) laufen nicht
+  gleichzeitig, die Firmware schaltet sie gegeneinander. Im Betrieb sind
+  es damit höchstens etwa 3,9 A ohne Anlaufströme. SATA wäre damit am
+  Limit.
+- Einspeisung über einen 4-Pin-Peripheriestecker (Molex) vom Netzteil. Er
+  führt 12 V und 5 V und ist pro Kontakt deutlich höher belastbar als SATA.
 - Massefläche auf der Unterseite durchgehend. Leistungsteil (FETs, Dioden,
   Lastanschlüsse) am Eingangsstecker, Pico und NTC-Teiler am anderen Ende der
   Platine.
@@ -142,7 +256,7 @@ Der Pico 2 hat 26 nutzbare GPIOs (GP0 bis 22, GP26 bis 28).
 - Quer eingebaut entspricht ein Pixel einem Messwert. Bei einem Wert alle 10 s
   zeigt die volle Breite gut 70 Minuten Verlauf.
 - 6 GPIOs: SCK, MOSI, CS, DC, RST, Hintergrundbeleuchtung.
-- Hintergrundbeleuchtung über einen kleinen N-FET per PWM.
+- Hintergrundbeleuchtung über einen BSS138 per PWM.
 - Kurzes Flachbandkabel mit Masseader neben dem Takt.
 
 ## Bedienung
@@ -174,11 +288,44 @@ PWM-Ausgänge und Display-SPI laufen über die Hardware-Peripherie.
 - Regelung aus rev1 wird übernommen: zwei Hysterese- und Kennliniensätze,
   Kickstart der Pumpen, EMA-Glättung der NTC-Werte.
 
+### Sprache und Aufbau
+
+- C++ mit dem Pico SDK und CMake. Gründe:
+  - LVGL ist eine C-Bibliothek. Unter MicroPython wäre eine selbst gebaute
+    Firmware (`lv_micropython`) nötig, deren Bindings der LVGL-Version
+    hinterherlaufen, dazu ein C-Modul für den DMA-Transfer zum Display.
+  - Der Framebuffer (rund 120 KB) wird statisch angelegt. Unter MicroPython
+    teilt er sich den Speicher mit GC-Heap und LVGL-Objekten und kann zur
+    Laufzeit an der Fragmentierung scheitern.
+  - Die Firmware schaltet Pumpen. GC-Pausen und Laufzeitfehler in selten
+    durchlaufenen Zweigen sind unter MicroPython schwer auszuschließen.
+  - Die PIO-Programme für Drehgeber, Tacho und DHT22 liegen in
+    `pico-examples` in C vor.
+  - Die Klassen `Actuator`, `Pump`, `Fan` und `Sensor` aus rev1 sind C++ und
+    lassen sich weitgehend übernehmen. Neu geschrieben werden `Timers.*` und
+    der Hardwarezugriff.
+- MicroPython bleibt für die Inbetriebnahme der Platine nützlich: FETs
+  schalten, Tacho und NTCs über die REPL prüfen, ohne Flash-Zyklus.
+- Zwei Schichten: eine dünne Hardware-Schicht (PWM, PIO, ADC, SPI/DMA) und
+  darüber Regel- und Bedienlogik ohne Aufrufe des SDK.
+- Die Regellogik (Hysterese, Kennlinien, Kickstart, Umschaltung
+  Winter/Sommer) wird als zweites CMake-Ziel auf dem PC gebaut und dort mit
+  einem Test-Framework (GoogleTest oder Catch2) geprüft.
+- Kompiliert mit `-fno-exceptions -fno-rtti`. Keine dynamische Allokation
+  nach der Initialisierung.
+- Zunächst ein Kern. Später kann Kern 1 LVGL und das Display übernehmen,
+  damit die Regelung auf Kern 0 ungestört läuft.
+
 ## Offene Punkte
 
-- [ ] Ströme von Pumpen und Lüftern am Radiator messen bzw. aus den Datenblättern
-      entnehmen
-- [ ] Danach: FET-Auswahl oder Gate-Treiber, Eingangsstecker
+- [x] Pumpen haben keinen PWM-Eingang, Ansteuerung als Abwärtswandler
+- [x] PWM 1 bis 3 mit 100 kHz
+- [ ] Spule auswählen: 100 µH, Sättigungsstrom ≥ 3 A, Nennstrom ≥ 2,5 A
+- [x] Pumpenstrom: 0,92 A bei 12 V (Herstellerangabe)
+- [x] Radiator: 12 × Arctic P12, 0,16 A bei 12 V
+- [ ] PC-Lüfter (Lian Li): Strom nachsehen, angenommen 0,2 A je Lüfter
+- [x] Leistungsstufen: IRLZ44N mit Gate-Treiber UCC27524
+- [x] Eingangsstecker: Molex (4-Pin-Peripherie)
 - [ ] Sollen die Pumpen während eines Watchdog-Neustarts aus bleiben?
 - [ ] Anzahl der NTCs festlegen
 - [ ] Durchflusssensor ja oder nein
